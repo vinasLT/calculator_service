@@ -22,6 +22,7 @@ class AdditionalFeesOut(BaseModel):
 
 class BaseCalculator(BaseModel):
     broker_fee: int
+    ev_fee: int = 0
     transportation_price: list[City]
     ocean_ship: list[City]
     additional: AdditionalFeesOut

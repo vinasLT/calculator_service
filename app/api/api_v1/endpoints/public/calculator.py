@@ -35,6 +35,7 @@ async def get_calculator(data: CalculatorDataIn = Body(...), db: AsyncSession = 
             vehicle_type=data.vehicle_type,
             destination=data.destination,
             is_us_vehicle=data.is_us_vehicle,
+            is_ev=data.is_ev,
         )
 
         return await calculator_service.calculate()
@@ -69,6 +70,7 @@ async def get_calculator_by_lot(
             vehicle_type=VehicleTypeEnum.CAR if lot.lot[0].vehicle_type == 'Automobile' else VehicleTypeEnum.MOTO,
             destination=price.destination,
             is_us_vehicle=price.is_us_vehicle,
+            is_ev=price.is_ev,
         )
         return await calculator_service.calculate()
     except grpc.aio.AioRpcError as e:

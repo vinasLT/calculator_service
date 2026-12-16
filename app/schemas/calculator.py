@@ -14,8 +14,10 @@ class CalculatorDataIn(BaseModel):
     destination: str | None = Field(None, description="Destination (Port in Europe)")
     location: str = Field(..., description="Location")
     is_us_vehicle: bool = Field(default=False, description="If true, VAT/tax is excluded from EU calculations")
+    is_ev: bool = Field(default=False, description="If true, add the electric-vehicle surcharge")
 
 class CalculatorWithoutDetailsIn(BaseModel):
     price: int = Field(..., gt=0, description="Price for vehicle")
     destination: str | None = Field(None, description="Destination (Port in Europe)")
     is_us_vehicle: bool = Field(default=False, description="If true, VAT/tax is excluded from EU calculations")
+    is_ev: bool = Field(default=False, description="If true, add the electric-vehicle surcharge")

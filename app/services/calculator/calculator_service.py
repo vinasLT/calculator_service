@@ -24,7 +24,9 @@ from app.services.calculator.types import City, DefaultCalculator, AdditionalFee
 
 
 class CalculatorService:
-    BROKER_FEE = 250
+    BROKER_FEE = 350
+    # Flat surcharge added when the caller marks the vehicle as electric.
+    EV_FEE = 250
     # Flat broker fee added on top of Copart's tiered auction (buyer) fee.
     AUCTION_BROKER_FEE = 50
 
@@ -36,15 +38,21 @@ class CalculatorService:
                  vehicle_type: VehicleTypeEnum,
                  fee_type: FeeTypeEnum | None = None,
                  destination: str | None = None,
-                 is_us_vehicle: bool = False):
+                 is_us_vehicle: bool = False,
+                 is_ev: bool = False):
         self.data = CalculatorDataIn(price=price,
                                      auction=auction,
                                      fee_type=fee_type,
                                      location=location,
                                      vehicle_type=vehicle_type,
                                      destination=destination,
-                                     is_us_vehicle=is_us_vehicle)
+                                     is_us_vehicle=is_us_vehicle,
+                                     is_ev=is_ev)
         self.db = db
+
+    def _service_fees(self) -> tuple[int, int]:
+        ev_fee = self.EV_FEE if self.data.is_ev else 0
+        return self.BROKER_FEE, ev_fee
     @log_async_execution_time('Additional Fees Calculation')
     async def additional_fees_calculator(self) -> AdditionalFeesOut:
         def normalize_fee(value: float | int | None) -> int:
@@ -140,6 +148,7 @@ class CalculatorService:
 
         default_calculator = DefaultCalculator(
             broker_fee=usd_to_euro(calculator.calculator.broker_fee),
+            ev_fee=usd_to_euro(calculator.calculator.ev_fee),
             transportation_price=city_to_euro(calculator.calculator.transportation_price),
             ocean_ship=city_to_euro(calculator.calculator.ocean_ship),
             additional=additional_fee_to_euro(calculator.calculator.additional),
@@ -150,6 +159,7 @@ class CalculatorService:
         )
         eu_calculator = EUCalculator(
             broker_fee=usd_to_euro(calculator.eu_calculator.broker_fee),
+            ev_fee=usd_to_euro(calculator.eu_calculator.ev_fee),
             transportation_price=city_to_euro(calculator.eu_calculator.transportation_price),
             ocean_ship=city_to_euro(calculator.eu_calculator.ocean_ship),
             additional=additional_fee_to_euro(calculator.eu_calculator.additional),
@@ -264,19 +274,23 @@ class CalculatorService:
 
         logger.debug(f'Custom agency = {custom_agency}')
 
+        broker_fee, ev_fee = self._service_fees()
+        service_fees = broker_fee + ev_fee
+
         total_default: list[City] = []
         for delivery, shipping in zip(delivery_cities, shipping_terminals):
             total_price = (
                     delivery.price +
                     shipping.price +
                     additional_fees.summ +
-                    self.BROKER_FEE +
+                    service_fees +
                     self.data.price
             )
             total_default.append(City(name=delivery.name, price=round(total_price)))
 
         calculator = DefaultCalculator(
-            broker_fee=self.BROKER_FEE,
+            broker_fee=broker_fee,
+            ev_fee=ev_fee,
             transportation_price=delivery_cities,
             ocean_ship=shipping_terminals,
             additional=additional_fees,
@@ -294,7 +308,7 @@ class CalculatorService:
 
         for delivery, shipping in zip(delivery_cities, shipping_terminals):
             base_sum = (
-                    self.BROKER_FEE +
+                    service_fees +
                     shipping.price +
                     delivery.price +
                     additional_fees.summ +
@@ -315,7 +329,7 @@ class CalculatorService:
 
             total_price_eu = round(
                 delivery.price +
-                self.BROKER_FEE +
+                service_fees +
                 additional_fees.summ +
                 self.data.price +
                 eu_vat +
@@ -332,7 +346,8 @@ class CalculatorService:
         )
 
         eu_calculator = EUCalculator(
-            broker_fee=self.BROKER_FEE,
+            broker_fee=broker_fee,
+            ev_fee=ev_fee,
             transportation_price=delivery_cities,
             ocean_ship=shipping_terminals,
             additional=additional_fees,
